@@ -463,7 +463,7 @@
 		
 			for _, v in flags do
 				if type(v) == "table" and v.key then
-					Config[_] = {active = v.active, mode = v.mode, key = tostring(v.key)}
+				Config[_] = {active = v.active, mode = v.mode, key = tostring(v.key):gsub("Enum%.KeyCode%.", ""):gsub("Enum%.UserInputType%.", "")}
 				elseif type(v) == "table" and v["Transparency"] and v["Color"] then
 					Config[_] = {Transparency = v["Transparency"], Color = v["Color"]:ToHex()}
 				else
@@ -1694,7 +1694,7 @@
 				end})
 				local section = column:section({name = "Other"})
 				section:label({name = "UI Bind"})
-				:keybind({callback = window.set_menu_visibility, key = Enum.KeyCode.Insert})
+				:keybind({flag = "menu_keybind", callback = window.set_menu_visibility, key = Enum.KeyCode.Insert, mode = "toggle"})
 				section:toggle({name = "Keybind List", flag = "keybind_list", callback = function(bool)
 					library.keybind_list_frame.Visible = bool
 				end})
@@ -1753,18 +1753,23 @@
 						library:config_list_update()
 					end})
 					section:button({name = "Delete", callback = function()
-						delfile(library.directory .. "/configs/" .. flags["config_name_list"] .. ".cfg")
+						local cfgName = flags["config_name_list"] or flags["config_name_text_box"]
+						if not cfgName or cfgName == "" then return end
+						delfile(library.directory .. "/configs/" .. cfgName .. ".cfg")
 						library:config_list_update()
 					end})
-					section:button_holder({})
 					section:button({name = "Load", callback = function()
-						library:load_config(readfile(library.directory .. "/configs/" .. flags["config_name_list"] .. ".cfg"))
-						library:notification({text = "Loaded Config: " .. flags["config_name_list"], time = 3})
+						local cfgName = flags["config_name_list"] or flags["config_name_text_box"]
+						if not cfgName or cfgName == "" then return end
+						library:load_config(readfile(library.directory .. "/configs/" .. cfgName .. ".cfg"))
+						library:notification({text = "Loaded Config: " .. cfgName, time = 3})
 					end})
 					section:button({name = "Save", callback = function()
-						writefile(library.directory .. "/configs/" .. flags["config_name_list"] .. ".cfg", library:get_config())
+						local cfgName = flags["config_name_list"] or flags["config_name_text_box"]
+						if not cfgName or cfgName == "" then return end
+						writefile(library.directory .. "/configs/" .. cfgName .. ".cfg", library:get_config())
 						library:config_list_update()
-						library:notification({text = "Saved Config: " .. flags["config_name_list"], time = 3})
+						library:notification({text = "Saved Config: " .. cfgName, time = 3})
 					end})
 					section:button_holder({})
 					section:button({name = "Refresh Configs", callback = function()
@@ -4316,21 +4321,32 @@
 						end 
 
 						cfg.callback(cfg.active or false)
-					elseif type(input) == "table" then 
-						input.key = type(input.key) == "string" and input.key ~= "none" and library:convert_enum(input.key) or input.key
-
-						input.key = input.key == Enum.KeyCode.Escape and "none" or input.key
-						cfg.key = input.key or "none"
-						
-						cfg.mode = input.mode or "toggle"
-
-						if input.active then
-							cfg.active = input.active
+					elseif type(input) == "table" then
+						if type(input.key) == "string" then
+							if input.key == "none" or input.key == "" then
+								cfg.key = "none"
+							else
+								-- Support both legacy format (Enum.KeyCode.X) and new format (X)
+								local keyName = input.key
+								if keyName:find("^Enum%.") then
+									-- Legacy format: already contains full enum path
+									keyName = keyName:gsub("Enum%.KeyCode%.", ""):gsub("Enum%.UserInputType%.", "")
+								end
+								local ok, result = pcall(library.convert_enum, library, "Enum.KeyCode." .. keyName)
+								if not ok then
+									ok, result = pcall(library.convert_enum, library, "Enum.UserInputType." .. keyName)
+								end
+								if ok and result ~= Enum.KeyCode.Escape then
+									cfg.key = result
+								else
+									cfg.key = "none"
+								end
+							end
+						else
+							cfg.key = (input.key == Enum.KeyCode.Escape) and "none" or (input.key or "none")
 						end
-
 						local text = tostring(cfg.key) ~= "Enums" and (keys[cfg.key] or tostring(cfg.key):gsub("Enum.", "")) or nil
 						local __text = text and (tostring(text):gsub("KeyCode.", ""):gsub("UserInputType.", ""))
-						
 						key_text.Text = string.lower(__text) or "none"
 						cfg.key_name = __text
 					end 
